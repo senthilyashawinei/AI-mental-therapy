@@ -1,0 +1,6 @@
+{
+  "name": "Haven",
+  "description": "AI-guided mental therapy, cognitive reframing, mood check-ins, and mindful grounding workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

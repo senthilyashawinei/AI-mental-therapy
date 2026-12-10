@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private therapeutic workspace preferences for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "preferredModality": {
+          "type": "string",
+          "enum": ["cbt", "act", "compassionate", "grounding"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredModality", "createdAt", "updatedAt"]
+    },
+    "TherapySession": {
+      "title": "TherapySession",
+      "description": "A therapy conversation session owned by a user, with optional structured summary takeaways.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "modality": {
+          "type": "string",
+          "enum": ["cbt", "act", "compassionate", "grounding"]
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "keyThemes": {
+          "type": "array",
+          "maxLength": 6
+        },
+        "reframeTakeaway": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "nextStep": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "modality", "lastMessagePreview", "messageCount", "createdAt", "updatedAt"]
+    },
+    "TherapyMessage": {
+      "title": "TherapyMessage",
+      "description": "An individual user or assistant message inside a therapy session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "sessionId", "role", "content", "createdAt"]
+    },
+    "MoodLog": {
+      "title": "MoodLog",
+      "description": "A user mood check-in recording emotional intensity, descriptors, and reflection note.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "emotions": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 5
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "score", "emotions", "note", "createdAt"]
+    },
+    "ThoughtRecord": {
+      "title": "ThoughtRecord",
+      "description": "A structured CBT cognitive reframing worksheet entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "situation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "automaticThought": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "emotion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "intensity": {
+          "type": "integer"
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "balancedThought": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "aiPerspective": {
+          "type": "string",
+          "maxLength": 2500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "situation", "automaticThought", "emotion", "intensity", "evidence", "balancedThought", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user therapy profile and preferred approach."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TherapySession" },
+      "description": "User therapy conversation sessions and structured reflections."
+    },
+    "/users/{userId}/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TherapyMessage" },
+      "description": "Ordered message log belonging to a specific therapy session."
+    },
+    "/users/{userId}/moodLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MoodLog" },
+      "description": "User mood check-ins over time."
+    },
+    "/users/{userId}/thoughtRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/ThoughtRecord" },
+      "description": "Saved CBT thought reframing worksheets."
+    }
+  }
+}

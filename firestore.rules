@@ -1,0 +1,167 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidModality(modality) {
+      return modality in ['cbt', 'act', 'compassionate', 'grounding'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredModality', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'preferredModality', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isValidModality(data.preferredModality)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSession(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'modality', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'modality', 'lastMessagePreview', 'messageCount', 'summary', 'keyThemes', 'reframeTakeaway', 'nextStep', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isValidModality(data.modality)
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 280
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 500
+        && (!('summary' in data.keys()) || (data.summary is string && data.summary.size() <= 2000))
+        && (!('keyThemes' in data.keys()) || (data.keyThemes is list && data.keyThemes.size() <= 6 && (data.keyThemes.size() == 0 || (data.keyThemes[0] is string && data.keyThemes[0].size() <= 60))))
+        && (!('reframeTakeaway' in data.keys()) || (data.reframeTakeaway is string && data.reframeTakeaway.size() <= 800))
+        && (!('nextStep' in data.keys()) || (data.nextStep is string && data.nextStep.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, userId, sessionId) {
+      return data.keys().hasAll(['userId', 'sessionId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'sessionId', 'role', 'content', 'createdAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.sessionId is string && data.sessionId == sessionId && data.sessionId.size() <= 128
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 8000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMoodLog(data, userId) {
+      return data.keys().hasAll(['userId', 'score', 'emotions', 'note', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'score', 'emotions', 'note', 'createdAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.score is int && data.score >= 1 && data.score <= 5
+        && data.emotions is list && data.emotions.size() >= 1 && data.emotions.size() <= 5
+        && data.emotions[0] is string && data.emotions[0].size() >= 1 && data.emotions[0].size() <= 40
+        && data.note is string && data.note.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidThoughtRecord(data, userId) {
+      return data.keys().hasAll(['userId', 'situation', 'automaticThought', 'emotion', 'intensity', 'evidence', 'balancedThought', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'situation', 'automaticThought', 'emotion', 'intensity', 'evidence', 'balancedThought', 'aiPerspective', 'createdAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.situation is string && data.situation.size() >= 1 && data.situation.size() <= 600
+        && data.automaticThought is string && data.automaticThought.size() >= 1 && data.automaticThought.size() <= 1000
+        && data.emotion is string && data.emotion.size() >= 1 && data.emotion.size() <= 120
+        && data.intensity is int && data.intensity >= 1 && data.intensity <= 10
+        && data.evidence is string && data.evidence.size() <= 1500
+        && data.balancedThought is string && data.balancedThought.size() <= 1500
+        && (!('aiPerspective' in data.keys()) || (data.aiPerspective is string && data.aiPerspective.size() <= 2500))
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredModality', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(sessionId) && isOwner(userId)
+          && isValidSession(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(sessionId) && isOwner(userId)
+          && isValidSession(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'modality', 'lastMessagePreview', 'messageCount', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'keyThemes', 'reframeTakeaway', 'nextStep', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
+            && isOwner(userId)
+            && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.userId == request.auth.uid;
+          allow list: if isValidId(userId) && isValidId(sessionId)
+            && isOwner(userId)
+            && existing().userId == request.auth.uid
+            && existing().sessionId == sessionId;
+          allow create: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
+            && isOwner(userId)
+            && isValidMessage(incoming(), userId, sessionId)
+            && incoming().createdAt == request.time
+            && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.userId == request.auth.uid;
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId) && isOwner(userId);
+        }
+      }
+
+      match /moodLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(logId) && isOwner(userId)
+          && isValidMoodLog(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      match /thoughtRecords/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(recordId) && isOwner(userId)
+          && isValidThoughtRecord(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
+      }
+    }
+  }
+}
